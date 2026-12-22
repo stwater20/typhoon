@@ -1,7 +1,10 @@
 """每天更新網站上的「明天」日期，讓搜尋「11/13 颱風假」這類關鍵字有機會找到本站。
 
 颱風季（5～11 月）把標題、描述、首頁日期換成台灣時間的明天；其他月份恢復通用文字。
-由 .github/workflows/daily-date.yml 每天台灣時間 00:05 執行，也可以手動跑：
+文字沒變就不動檔案，淡季不會天天產生 commit；但至少每 30 天更新一次，
+因為 GitHub 會把 60 天沒有動靜的 repo 的排程停掉，停掉的話隔年颱風季就不會自動換日期了。
+
+由 .github/workflows/daily-date.yml 每天凌晨執行，也可以手動跑：
     python3 scripts/update_date.py            # 依今天日期
     python3 scripts/update_date.py 2026-11-12 # 指定「今天」（測試用）
 """
@@ -12,6 +15,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TYPHOON_MONTHS = range(5, 12)  # 5～11 月
+KEEPALIVE_DAYS = 30
 WEEKDAYS = '一二三四五六日'
 
 
@@ -52,12 +56,16 @@ def main():
     t = texts(today + datetime.timedelta(days=1))
 
     index = ROOT / 'index.html'
-    html = index.read_text(encoding='utf-8')
+    html = before = index.read_text(encoding='utf-8')
     html = sub(r'<title>[^<]*</title>', f'<title>{t["title"]}</title>', html)
     html = sub(r'(<meta name="description" content=")[^"]*(">)', rf'\g<1>{t["description"]}\g<2>', html)
     html = sub(r'(<meta property="og:title" content=")[^"]*(">)', rf'\g<1>{t["social"]}\g<2>', html)
     html = sub(r'(<meta name="twitter:title" content=")[^"]*(">)', rf'\g<1>{t["social"]}\g<2>', html)
     html = sub(r'(<span id="heroDate">)[^<]*(</span>)', rf'\g<1>{t["hero"]}\g<2>', html)
+    modified = datetime.date.fromisoformat(re.search(r'"dateModified": "([^"]*)"', html).group(1))
+    if html == before and (today - modified).days < KEEPALIVE_DAYS:
+        print(f'{today}：文字沒有變，不更新')
+        return
     html = sub(r'("dateModified": ")[^"]*(")', rf'\g<1>{today.isoformat()}\g<2>', html)
     index.write_text(html, encoding='utf-8')
 

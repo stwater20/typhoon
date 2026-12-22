@@ -1,7 +1,7 @@
-const CACHE_NAME = 'typhoon-calc-v10';
+const CACHE_NAME = 'typhoon-calc-v11';
 const APP_SHELL = [
   './', './index.html', './privacy.html', './manifest.json', './icon-192.png', './icon-512.png',
-  './assets/css/style.css', './assets/js/app.js',
+  './assets/css/style.css', './assets/js/app.js', './assets/js/scene.js',
 ];
 
 self.addEventListener('install', (event) => {

@@ -130,7 +130,8 @@ a.st-coffee:focus-visible { outline: 2px solid currentColor; outline-offset: 4px
       <span class="brand-text">颱風假機率</span>
     </a>
     <nav class="nav" aria-label="主要導覽">
-      <a href="#calc">機率估算</a>
+      <a href="#calc">試算</a>
+      <a href="#map">縣市比較</a>
       <a href="#faq">常見問題</a>
       <a href="https://sectools.tw/tools?utm_source=typhoon&amp;utm_medium=referral&amp;utm_campaign=crosslink" target="_blank" rel="noopener">更多工具 ↗</a>
     </nav>
@@ -142,138 +143,134 @@ a.st-coffee:focus-visible { outline: 2px solid currentColor; outline-offset: 4px
 </header>
 
 <main id="top">
-  <section class="hero">
-    <div class="sky" aria-hidden="true">
-      <span class="cloud c1"></span><span class="cloud c2"></span><span class="cloud c3"></span>
-    </div>
-    <div class="container hero-inner">
-      <span class="pill"><span class="dot" aria-hidden="true"></span><span id="heroDate">明天</span>放假機率試算・依法規門檻＋近 10 年紀錄</span>
-      <h1>明天會放<span class="hl">颱風假</span>嗎？</h1>
-      <p class="lead">輸入中央氣象署的風雨預報，依停班停課法規門檻與各縣市近 10 年紀錄，幫你估算放假機率。</p>
-      <div class="hero-card">
-        <div class="hc-row">
-          <div>
-            <div class="hc-label">你的縣市</div>
-            <div class="hc-county" id="heroCounty">新北市</div>
-          </div>
-          <div class="hc-right">
-            <div class="hc-label">近 10 年颱風假機率</div>
-            <div class="hc-num num" id="heroPct">—</div>
-          </div>
-        </div>
-        <div class="hc-actions">
-          <a class="btn btn-primary" href="#calc">開始估算</a>
-          <a class="btn btn-soft" href="https://www.dgpa.gov.tw/typh/daily/nds.html" target="_blank" rel="noopener">查官方公告 ↗</a>
+  <!-- ===== 即時試算：左邊是結果與風雨場景，右邊是控制面板 ===== -->
+  <section class="hero" id="calc">
+    <div class="container hero-grid">
+      <div class="stage">
+        <svg class="scene" id="scene" viewBox="0 0 1200 500" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          <g class="sc-sky">
+          <circle class="sc-sun" id="scSun" cx="880" cy="96" r="44"/>
+          <g id="scClouds">
+            <path class="sc-cloud" d="M60 120a34 34 0 0 1 60-22 46 46 0 0 1 84 8 30 30 0 0 1 20 54H70a26 26 0 0 1-10-40z"/>
+            <path class="sc-cloud" d="M520 82a30 30 0 0 1 54-18 42 42 0 0 1 76 8 26 26 0 0 1 16 48H528a24 24 0 0 1-8-38z"/>
+            <path class="sc-cloud" d="M900 150a34 34 0 0 1 60-22 46 46 0 0 1 84 8 30 30 0 0 1 20 54H910a26 26 0 0 1-10-40z"/>
+          </g>
+          </g>
+          <path class="sc-hill-back" d="M0 420C160 340 300 372 470 396S820 330 1200 402V500H0z"/>
+          <path class="sc-hill" d="M0 448C260 424 520 440 760 444S1040 436 1200 442V500H0z"/>
+          <g class="sc-actors">
+            <g id="scPalms"></g>
+            <g class="sc-laundry">
+              <path class="sc-pole" d="M600 446V352M724 446V352"/>
+              <path class="sc-line" d="M600 356Q662 368 724 356"/>
+              <g id="scClothes">
+                <g transform="translate(630 361)"><path class="sc-shirt" d="M-14 0H14L22 12 14 17V42H-14V17L-22 12z"/></g>
+                <g transform="translate(662 363)"><path class="sc-towel" d="M-9 0H9V38H-9z"/></g>
+                <g transform="translate(695 361)"><path class="sc-pants" d="M-12 0H12L14 44H4L0 16-4 44H-14z"/></g>
+              </g>
+            </g>
+            <g transform="translate(818 446)"><g id="scScooter">
+              <path class="sc-scooter" d="M-34-12C-34-28-22-32-8-30L4-16H18L28-46H36L30-18 34-10H-34z"/>
+              <path class="sc-seat" d="M-32-34H-6V-28H-30z"/>
+              <path class="sc-bar" d="M24-48H40"/>
+              <circle class="sc-wheel" cx="-22" cy="-9" r="9"/><circle class="sc-wheel" cx="30" cy="-9" r="9"/>
+            </g></g>
+          </g>
+          <path class="sc-water" id="scWater" d="M0 0H1200V200H0z"/>
+        </svg>
+        <canvas class="rain" id="rain" aria-hidden="true"></canvas>
+        <div class="stage-text">
+          <h1><span id="heroDate">明天</span>會放颱風假嗎？</h1>
+          <p class="big"><span id="percent" class="num">—</span><small id="percentCaption">估算機率</small></p>
+          <p class="verdict" id="verdict" role="status"></p>
         </div>
       </div>
+
+      <form class="panel" id="calcForm" novalidate>
+        <p class="season-note" id="seasonNote" hidden>現在不是颱風季，先拉著玩玩看。</p>
+        <div class="field-row where">
+          <div class="field">
+            <label for="county">縣市</label>
+            <div class="locate-row">
+              <select id="county"></select>
+              <button type="button" class="locate-btn" id="locateBtn" aria-label="定位我的縣市">定位</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="date">日期</label>
+            <input type="date" id="date">
+          </div>
+        </div>
+        <p class="status-line" id="locateStatus" role="status"></p>
+
+        <fieldset class="presets">
+          <legend>還沒看預報？先套一個範例</legend>
+          <div class="preset-row" id="presets">
+            <button type="button" data-preset="edge">颱風路過</button>
+            <button type="button" data-preset="band">暴風圈掃過</button>
+            <button type="button" data-preset="hit">正面直撲</button>
+          </div>
+        </fieldset>
+
+        <div class="slider">
+          <div class="slider-top"><label for="wind">平均風力</label><output id="windOut" for="wind"></output></div>
+          <div class="track-wrap"><input type="range" id="wind" min="3" max="12" step="1" value="6"><i class="tick" id="windTick"></i></div>
+          <p class="hint" id="windHint"></p>
+        </div>
+        <div class="slider">
+          <div class="slider-top"><label for="gust">最大陣風</label><output id="gustOut" for="gust"></output></div>
+          <div class="track-wrap"><input type="range" id="gust" min="5" max="16" step="1" value="9"><i class="tick" id="gustTick"></i></div>
+          <p class="hint" id="gustHint"></p>
+        </div>
+        <div class="slider">
+          <div class="slider-top"><label for="rain-amount">累積雨量</label><output id="rainOut" for="rain-amount"></output></div>
+          <div class="track-wrap"><input type="range" id="rain-amount" min="0" max="800" step="10" value="100"><i class="tick" id="rainTick"></i></div>
+          <div class="rain-opts">
+            <div class="seg" role="radiogroup" aria-label="地形">
+              <label><input type="radio" name="terrain" value="350" checked><span>平地</span></label>
+              <label><input type="radio" name="terrain" value="200"><span>山區</span></label>
+            </div>
+            <label class="check"><input type="checkbox" id="disasterRisk"><span>已有災情，或可能致災</span></label>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="cardBtn">分享結果圖</button>
+          <button type="button" class="btn btn-wish" id="wishBtn">🙏 我覺得<span id="wishChief">市長</span>想放</button>
+        </div>
+        <p class="hint">風雨數值請看<a href="https://www.cwa.gov.tw/V8/C/P/Typhoon/TY_NEWS.html" target="_blank" rel="noopener">中央氣象署颱風消息</a>。本站不發布天氣預報，只用你輸入的數值估算。</p>
+      </form>
     </div>
   </section>
 
-  <!-- ===== 機率估算 ===== -->
-  <section class="section" id="calc">
-    <div class="container">
-      <div class="section-head">
-        <div>
-          <h2>颱風假機率計算器</h2>
-          <p>輸入中央氣象署預報的風力與雨量，依法規門檻與縣市歷史傾向粗估，僅供參考。</p>
-        </div>
+  <!-- ===== 估算依據 ===== -->
+  <section class="section" id="why">
+    <div class="container why-grid">
+      <div>
+        <h2>為什麼是這個數字</h2>
+        <p class="quip" id="msgBottom"></p>
+        <p class="holiday-note" id="holidayNote" hidden>你選的日子本來就是週末。</p>
+        <p class="formula" id="formula"></p>
+        <a class="btn btn-soft" href="https://www.dgpa.gov.tw/typh/daily/nds.html" target="_blank" rel="noopener">查人事總處正式公告 ↗</a>
       </div>
+      <div class="checklist" id="checklist"></div>
+    </div>
+  </section>
 
-      <div class="calc-grid">
-        <form id="calcForm" novalidate>
-          <div class="card">
-            <h3 class="card-title"><span class="step-num">1</span>地點與日期</h3>
-            <div class="field">
-              <label for="county">縣市</label>
-              <div class="locate-row">
-                <select id="county"></select>
-                <button type="button" class="locate-btn" id="locateBtn">📍 定位</button>
-              </div>
-              <p class="status-line" id="locateStatus" role="status" aria-live="polite"></p>
-              <div class="county-badge" id="countyBadge"></div>
-            </div>
-            <div class="field">
-              <label for="date">預計放假的日期</label>
-              <input type="date" id="date">
-            </div>
-          </div>
-
-          <div class="card">
-            <h3 class="card-title"><span class="step-num">2</span>輸入氣象署預報</h3>
-            <div class="field-row">
-              <div class="field">
-                <label for="wind">預測平均風力</label>
-                <select id="wind">
-                  <option value="6">6 級以下</option>
-                  <option value="7">7 級</option>
-                  <option value="8">8 級</option>
-                  <option value="9">9 級</option>
-                  <option value="10">10 級以上</option>
-                </select>
-                <p class="hint">門檻：平均 7 級以上</p>
-              </div>
-              <div class="field">
-                <label for="gust">預測最大陣風</label>
-                <select id="gust">
-                  <option value="9">9 級以下</option>
-                  <option value="10">10 級</option>
-                  <option value="11">11 級</option>
-                  <option value="12">12 級</option>
-                  <option value="13">13 級以上</option>
-                </select>
-                <p class="hint">門檻：陣風 10 級以上</p>
-              </div>
-            </div>
-            <div class="field-row">
-              <div class="field">
-                <label for="terrain">地形類型</label>
-                <select id="terrain">
-                  <option value="350">平地（門檻 350mm）</option>
-                  <option value="200">山區（門檻 200mm）</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="rain">預測累積雨量（mm）</label>
-                <input type="number" id="rain" min="0" step="10" value="0" inputmode="numeric">
-              </div>
-            </div>
-            <div class="checkbox-row">
-              <input type="checkbox" id="disasterRisk">
-              <label for="disasterRisk">當地已有淹水／坍方等災情，或有致災之虞</label>
-            </div>
-            <p class="hint">法規規定：雨量達門檻，且「已致災或有致災之虞」才會停班停課。</p>
-            <p class="hint">風力、雨量請參考<a href="https://www.cwa.gov.tw/V8/C/P/Typhoon/TY_NEWS.html" target="_blank" rel="noopener">中央氣象署颱風消息</a>；本站不發布天氣預報，只依你輸入的數值估算。</p>
-          </div>
-
-          <button type="submit" class="btn btn-primary btn-block calc-submit">估算放假機率</button>
-          <button type="button" class="btn btn-wish btn-block" id="wishBtn">🙏 我覺得<span id="wishChief">市長</span>想放</button>
-        </form>
-
-        <div class="result-col">
-          <div class="card result-card" id="result" aria-live="polite">
-            <div class="result-empty">
-              <div class="big" aria-hidden="true">☁️</div>
-              <p>填好左邊的風雨條件後按「估算放假機率」<br>結果會顯示在這裡。</p>
-            </div>
-            <div class="result-body">
-              <p class="wish-tag" id="wishTag" hidden>許願模式・不是估算</p>
-              <p class="msg-top" id="msgTop"></p>
-              <div class="gauge">
-                <svg viewBox="0 0 120 120" aria-hidden="true">
-                  <circle class="track" cx="60" cy="60" r="52" fill="none" stroke-width="10"/>
-                  <circle class="value" id="gaugeValue" cx="60" cy="60" r="52" fill="none" stroke-width="10" stroke-linecap="round" stroke-dasharray="326.73" stroke-dashoffset="326.73"/>
-                </svg>
-                <div class="gauge-label"><div><span class="pct num" id="percent">0%</span><small id="gaugeCaption">模型估算放假機率</small></div></div>
-              </div>
-              <p class="msg-bottom" id="msgBottom"></p>
-              <div class="holiday-note" id="holidayNote">🎉 你選的日子本來就是週末，反正都放假！</div>
-              <div class="checklist" id="checklist"></div>
-              <p class="hist-line" id="histLine"></p>
-              <p class="result-note">估算僅供參考，是否放假以<a href="https://www.dgpa.gov.tw/typh/daily/nds.html" target="_blank" rel="noopener">人事行政總處</a>及縣市政府公告為準。</p>
-            </div>
-          </div>
+  <!-- ===== 縣市歷史 ===== -->
+  <section class="section" id="map">
+    <div class="container map-grid">
+      <div>
+        <h2>哪個縣市最常放颱風假</h2>
+        <p class="sub">各縣市近 10 年的颱風假機率。點一個縣市，上面的試算會跟著換過去。</p>
+        <div class="map-readout">
+          <b id="mapName">—</b>
+          <span class="num" id="mapPct">—</span>
+          <p id="mapNote"></p>
         </div>
+        <p class="hint">第三方彙整至 2024 年 10 月的公開公告紀錄，非官方統計。<a href="https://ibuyranking.blogspot.com/2024/10/typhoon-day.html" target="_blank" rel="noopener">資料來源</a></p>
       </div>
+      <div class="tile-map" id="tileMap" role="group" aria-label="各縣市近 10 年颱風假機率"></div>
     </div>
   </section>
 
@@ -362,6 +359,7 @@ a.st-coffee:focus-visible { outline: 2px solid currentColor; outline-offset: 4px
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="assets/js/scene.js"></script>
 <script src="assets/js/app.js"></script>
 <script>
   if ('serviceWorker' in navigator) {
