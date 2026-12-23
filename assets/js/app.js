@@ -4,29 +4,30 @@
   'use strict';
 
   // 近10年颱風假機率(%)，資料來源見 README。順序沿用舊版，舊版 localStorage 存的 index 才對得起來。
+  // row／col 是縣市比較那張方格地圖的位置。
   const COUNTIES = [
-    { code: 'PIF', name: '屏東縣', pct: 87.5, hint: '含恆春半島' },
-    { code: 'KHH', name: '高雄市', pct: 84.4 },
-    { code: 'TNN', name: '台南市', pct: 75.0 },
-    { code: 'HUA', name: '花蓮縣', pct: 71.9 },
-    { code: 'CYQ', name: '嘉義縣', pct: 65.6 },
-    { code: 'PEN', name: '澎湖縣', pct: 62.5 },
-    { code: 'TTT', name: '台東縣', pct: 62.5 },
-    { code: 'CYI', name: '嘉義市', pct: 59.4 },
-    { code: 'ILA', name: '宜蘭縣', pct: 56.3 },
-    { code: 'YUN', name: '雲林縣', pct: 56.3 },
-    { code: 'NAN', name: '南投縣', pct: 50.0 },
-    { code: 'NWT', name: '新北市', pct: 46.9 },
-    { code: 'LIE', name: '連江縣', pct: 46.9, hint: '馬祖' },
-    { code: 'TPE', name: '台北市', pct: 43.8 },
-    { code: 'KEE', name: '基隆市', pct: 43.8 },
-    { code: 'CHA', name: '彰化縣', pct: 43.8 },
-    { code: 'TXG', name: '台中市', pct: 43.8 },
-    { code: 'HSQ', name: '新竹縣', pct: 43.8 },
-    { code: 'KIN', name: '金門縣', pct: 43.8 },
-    { code: 'TAO', name: '桃園市', pct: 40.6 },
-    { code: 'HSZ', name: '新竹市', pct: 40.6 },
-    { code: 'MIA', name: '苗栗縣', pct: 40.6 },
+    { code: 'PIF', name: '屏東縣', pct: 87.5, hint: '含恆春半島', row: 9, col: 3 },
+    { code: 'KHH', name: '高雄市', pct: 84.4, row: 8, col: 3 },
+    { code: 'TNN', name: '台南市', pct: 75.0, row: 8, col: 2 },
+    { code: 'HUA', name: '花蓮縣', pct: 71.9, row: 4, col: 4 },
+    { code: 'CYQ', name: '嘉義縣', pct: 65.6, row: 6, col: 3 },
+    { code: 'PEN', name: '澎湖縣', pct: 62.5, row: 6, col: 1 },
+    { code: 'TTT', name: '台東縣', pct: 62.5, row: 7, col: 4 },
+    { code: 'CYI', name: '嘉義市', pct: 59.4, row: 7, col: 2 },
+    { code: 'ILA', name: '宜蘭縣', pct: 56.3, row: 2, col: 4 },
+    { code: 'YUN', name: '雲林縣', pct: 56.3, row: 6, col: 2 },
+    { code: 'NAN', name: '南投縣', pct: 50.0, row: 5, col: 3 },
+    { code: 'NWT', name: '新北市', pct: 46.9, row: 2, col: 3 },
+    { code: 'LIE', name: '連江縣', pct: 46.9, hint: '馬祖', row: 1, col: 1 },
+    { code: 'TPE', name: '台北市', pct: 43.8, row: 1, col: 3 },
+    { code: 'KEE', name: '基隆市', pct: 43.8, row: 1, col: 4 },
+    { code: 'CHA', name: '彰化縣', pct: 43.8, row: 5, col: 2 },
+    { code: 'TXG', name: '台中市', pct: 43.8, row: 4, col: 3 },
+    { code: 'HSQ', name: '新竹縣', pct: 43.8, row: 3, col: 3 },
+    { code: 'KIN', name: '金門縣', pct: 43.8, row: 3, col: 1 },
+    { code: 'TAO', name: '桃園市', pct: 40.6, row: 2, col: 2 },
+    { code: 'HSZ', name: '新竹市', pct: 40.6, row: 3, col: 2 },
+    { code: 'MIA', name: '苗栗縣', pct: 40.6, row: 4, col: 2 },
   ];
   const AVG_PCT = COUNTIES.reduce((s, c) => s + c.pct, 0) / COUNTIES.length;
   const byCode = Object.fromEntries(COUNTIES.map((c) => [c.code, c]));
@@ -60,16 +61,25 @@
     return Promise.resolve(false);
   }
 
-  function siteUrl() { return location.origin + location.pathname; }
+  // 帶上目前的條件，朋友打開就是同一組數字
+  function shareUrl() {
+    const v = readInput();
+    const q = new URLSearchParams({ c: currentCode, w: v.avgWind, g: v.gust, r: v.rainAmount });
+    if (v.rainThreshold === 200) q.set('t', '200');
+    if (v.disasterRisk) q.set('d', '1');
+    return `${location.origin}${location.pathname}?${q}`;
+  }
 
-  // 分享：手機優先用系統分享面板，桌機退回各平台連結
-  function share(kind, text) {
-    const url = siteUrl();
-    const msg = text || '🌀 明天放不放颱風假？算機率＋看全台網友怎麼預測！';
-    if (kind === 'native' && navigator.share) {
-      navigator.share({ title: document.title, text: msg, url }).catch(() => {});
-      return;
-    }
+  function shareText() {
+    const name = byCode[currentCode].name;
+    return wishing
+      ? `🙏 我覺得${name}${chiefOf(byCode[currentCode])}想放颱風假（許願，不是公告）`
+      : `🌀 ${name} ${fullDate($('date').value)}颱風假機率試算：${current.pct}%（試算，非停班停課公告）`;
+  }
+
+  function share(kind) {
+    const url = shareUrl();
+    const msg = shareText();
     if (kind === 'facebook') {
       window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, '_blank', 'noopener,width=600,height=500');
     } else if (kind === 'threads') {
@@ -77,7 +87,7 @@
     } else if (kind === 'line') {
       window.open(`https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
     } else {
-      copyText(msg + ' ' + url).then((ok) => toast(ok ? '✅ 已複製，貼到 IG 限動或任何地方都可以' : '⚠️ 複製失敗，請手動複製網址'));
+      copyText(msg + ' ' + url).then((ok) => toast(ok ? '已複製，貼到哪裡都可以' : '複製失敗，請手動複製網址'));
     }
   }
 
@@ -95,7 +105,7 @@
     currentCode = code;
     store.set('typhoon-county-code', code);
     $('county').value = code;
-    updateCountyBadge();
+    render();
   }
 
   function fillCountySelect(sel) {
@@ -106,14 +116,6 @@
       sel.appendChild(opt);
     });
     sel.value = currentCode;
-  }
-
-  function updateCountyBadge() {
-    const c = byCode[currentCode];
-    $('countyBadge').innerHTML = `近10年颱風假機率：<b>${c.pct}%</b>（全國平均 ${AVG_PCT.toFixed(1)}%，歷史統計參考）`;
-    $('heroCounty').textContent = c.name;
-    $('heroPct').textContent = `${c.pct}%`;
-    $('wishChief').textContent = chiefOf(c);
   }
 
   // ---------- 定位 ----------
@@ -133,7 +135,7 @@
       return;
     }
     btn.disabled = true;
-    status.textContent = '📡 正在定位...';
+    status.textContent = '正在定位…';
     navigator.geolocation.getCurrentPosition(async (pos) => {
       const { latitude, longitude } = pos.coords;
       try {
@@ -145,39 +147,64 @@
         const code = findCountyCode([addr.county, addr.city, addr.state, addr.town, addr.city_district, data.display_name]);
         if (code) {
           setCounty(code);
-          status.textContent = `✅ 已定位到：${byCode[code].name}`;
+          status.textContent = `已定位到：${byCode[code].name}`;
         } else {
-          status.textContent = '⚠️ 定位成功，但無法對應到台灣縣市，請手動選擇。';
+          status.textContent = '定位成功，但無法對應到台灣縣市，請手動選擇。';
         }
       } catch (e) {
-        status.textContent = '⚠️ 取得地區資訊失敗（可能離線或服務暫時無法使用），請手動選擇。';
+        status.textContent = '取得地區資訊失敗（可能離線或服務暫時無法使用），請手動選擇。';
       } finally {
         btn.disabled = false;
       }
     }, (err) => {
       btn.disabled = false;
-      status.textContent = err.code === 1 ? '⚠️ 定位權限被拒絕，請手動選擇縣市。'
-        : err.code === 3 ? '⚠️ 定位逾時，請再試一次或手動選擇。'
-        : '⚠️ 無法取得目前位置，請手動選擇縣市。';
+      status.textContent = err.code === 1 ? '定位權限被拒絕，請手動選擇縣市。'
+        : err.code === 3 ? '定位逾時，請再試一次或手動選擇。'
+        : '無法取得目前位置，請手動選擇縣市。';
     }, { timeout: 8000 });
   }
 
   // ---------- 估算模型 ----------
+  const WIND_LAW = 7;
+  const GUST_LAW = 10;
+
   function estimate({ code, avgWind, gust, rainThreshold, rainAmount, disasterRisk }) {
     const exposure = byCode[code].pct / AVG_PCT;
-    const windMeetsLaw = avgWind >= 7;
-    const gustMeetsLaw = gust >= 10;
+    const windMeetsLaw = avgWind >= WIND_LAW;
+    const gustMeetsLaw = gust >= GUST_LAW;
     const rainMeetsLaw = rainAmount >= rainThreshold && disasterRisk;
+    const met = windMeetsLaw || gustMeetsLaw || rainMeetsLaw;
 
-    // 未達法規門檻時只剩地方裁量或地形特殊情況
-    const base = windMeetsLaw || gustMeetsLaw || rainMeetsLaw ? 65 : 8;
-    const windBonus = Math.max(0, avgWind - 7) * 6;
-    const gustBonus = Math.max(0, gust - 10) * 4;
+    // 未達門檻只剩地方裁量：風雨越接近門檻越高，最多 8
+    const near = Math.min(1, Math.max(0, (avgWind - 2) / 4, (gust - 4) / 5, rainAmount / rainThreshold));
+    const base = met ? 65 : 1 + 7 * near;
+    const windBonus = Math.max(0, avgWind - WIND_LAW) * 6;
+    const gustBonus = Math.max(0, gust - GUST_LAW) * 4;
     const rainBonus = rainMeetsLaw ? Math.min(20, ((rainAmount - rainThreshold) / rainThreshold) * 20) : 0;
 
-    const raw = Math.min(98, Math.max(2, (base + windBonus + gustBonus + rainBonus) * exposure));
-    return { pct: Math.round(raw), windMeetsLaw, gustMeetsLaw, rainMeetsLaw };
+    const raw = (base + windBonus + gustBonus + rainBonus) * exposure;
+    return {
+      pct: Math.round(Math.min(98, Math.max(1, raw))),
+      met, windMeetsLaw, gustMeetsLaw, rainMeetsLaw, exposure,
+      base, bonus: windBonus + gustBonus + rainBonus,
+    };
   }
+
+  // 風力級數說明：[風速 m/s, 體感]，依中央氣象署蒲福風級表改寫
+  const SCALE = {
+    3: ['3.4–5.4', '樹葉一直晃'], 4: ['5.5–7.9', '紙屑會被吹起來'], 5: ['8–10.7', '小樹開始搖'],
+    6: ['10.8–13.8', '撐傘很吃力'], 7: ['13.9–17.1', '整棵樹在搖，逆風難走'], 8: ['17.2–20.7', '小樹枝會折斷'],
+    9: ['20.8–24.4', '招牌、屋瓦可能受損'], 10: ['24.5–28.4', '樹可能被連根拔起'], 11: ['28.5–32.6', '陸上少見，災情嚴重'],
+    12: ['32.7–36.9', '破壞力極大'], 13: ['37–41.4', '破壞力極大'], 14: ['41.5–46.1', '破壞力極大'],
+    15: ['46.2–50.9', '破壞力極大'], 16: ['51 以上', '破壞力極大'],
+  };
+  const scaleHint = (n) => `每秒 ${SCALE[n][0]} 公尺，${SCALE[n][1]}`;
+
+  const PRESETS = {
+    edge: { wind: 5, gust: 8, rain: 80, risk: false },
+    band: { wind: 7, gust: 10, rain: 200, risk: false },
+    hit: { wind: 10, gust: 14, rain: 500, risk: true },
+  };
 
   // 結果下方的俏皮話，每次隨機挑一句
   const QUIPS = {
@@ -221,83 +248,242 @@
   // 首長稱謂：直轄市與市是市長，其餘是縣長
   const chiefOf = (county) => (county.name.endsWith('市') ? '市長' : '縣長');
 
-  // wish＝「我覺得市長想放」：直接 100%，但標明是許願，檢核清單和實際估算照常顯示
-  function calculate(e, wish) {
-    if (e) e.preventDefault();
-    const dateInput = $('date').value;
-    const input = {
+  // ---------- 讀取輸入、更新畫面 ----------
+  let wishing = false; // 「我覺得市長想放」：畫面顯示 100%，但標明是許願
+  let current = null;
+  let lastTier = '';
+
+  function readInput() {
+    return {
       code: currentCode,
-      avgWind: parseFloat($('wind').value),
-      gust: parseFloat($('gust').value),
-      rainThreshold: parseFloat($('terrain').value),
-      rainAmount: Math.max(0, parseFloat($('rain').value) || 0),
+      avgWind: Number($('wind').value),
+      gust: Number($('gust').value),
+      rainAmount: Number($('rain-amount').value),
+      rainThreshold: Number(document.querySelector('input[name="terrain"]:checked').value),
       disasterRisk: $('disasterRisk').checked,
     };
-    const r = estimate(input);
-    const pct = wish ? 100 : r.pct;
+  }
+
+  function dateLabel() {
+    const iso = $('date').value;
+    // 淡季的「明天」不硬套日期，跟每日排程寫進頁面的文字一致
+    if (!iso) return '明天';
+    const [, m, d] = iso.split('-').map(Number);
+    if (iso === twDate(1) && !inSeason(m)) return '明天';
+    return fullDate(iso);
+  }
+  // 分享出去的圖和文字一律用實際日期，不然隔天看到「明天」會搞錯
+  function fullDate(iso) {
+    const [, m, d] = (iso || twDate(1)).split('-').map(Number);
+    const dow = '日一二三四五六'[new Date((iso || twDate(1)) + 'T00:00:00Z').getUTCDay()];
+    return `${m}/${d}（${dow}）`;
+  }
+  const inSeason = (month) => month >= 5 && month <= 11;
+
+  // 門檻刻度要對齊滑桿圓鈕的中心，圓鈕寬 28px
+  function placeTick(input, tick, value) {
+    const p = (value - input.min) / (input.max - input.min);
+    $(tick).style.left = `calc(${p * 100}% + ${14 - 28 * p}px)`;
+    input.style.setProperty('--fill', `calc(${((input.value - input.min) / (input.max - input.min)) * 100}%)`);
+  }
+
+  function verdictOf(r) {
+    if (!r.met) return r.near === 'one' ? '離門檻只差一點' : '還沒到法規門檻';
+    if (r.pct >= 85) return '已達門檻，機會很大';
+    if (r.pct >= 60) return '已達門檻，等縣市長決定';
+    return '已達門檻，但這裡過去較少放';
+  }
+
+  function render() {
+    const v = readInput();
     const county = byCode[currentCode];
-    $('result').classList.toggle('wish', !!wish);
-    $('wishTag').hidden = !wish;
-    $('gaugeCaption').textContent = wish ? '許願放假機率' : '模型估算放假機率';
+    const r = estimate(v);
+    if (v.avgWind === WIND_LAW - 1 || v.gust === GUST_LAW - 1) r.near = 'one';
+    current = r;
 
-    const color = wish ? 'var(--wish)' : pct >= 70 ? 'var(--good)' : pct >= 40 ? 'var(--mid)' : 'var(--low)';
-    $('percent').textContent = pct + '%';
-    $('percent').style.color = color;
-    const gauge = $('gaugeValue');
-    const circ = 2 * Math.PI * 52;
-    gauge.style.stroke = color;
-    gauge.style.strokeDashoffset = String(circ * (1 - pct / 100));
+    $('percent').textContent = wishing ? '100%' : `${r.pct}%`;
+    $('percentCaption').textContent = wishing ? '許願模式，不是估算' : '估算機率';
+    $('verdict').textContent = wishing ? `${chiefOf(county)}說放就放（真的估算是 ${r.pct}%）` : verdictOf(r);
+    document.querySelector('.hero').classList.toggle('wishing', wishing);
+    $('wishChief').textContent = chiefOf(county);
 
-    let topMsg, bottomMsg;
-    if (wish) {
-      const n = wishCount + 1;
-      wishCount = n;
-      store.set('typhoon-wish-count', String(n));
-      topMsg = `${chiefOf(county)}說放就放，風雨什麼的不重要`;
-      bottomMsg = wishLine(n, chiefOf(county));
-    } else if (pct >= 85) {
-      topMsg = '已明顯達到法規門檻，條件相當夠力';
-      bottomMsg = pick(QUIPS.high);
-    } else if (pct >= 60) {
-      topMsg = '已達或接近法規門檻，但地方仍有裁量空間';
-      bottomMsg = pick(QUIPS.mid);
-    } else if (pct >= 35) {
-      topMsg = '尚未明顯達標，機率偏低';
-      bottomMsg = pick(QUIPS.low);
-    } else {
-      topMsg = '目前條件離法規門檻還有距離';
-      bottomMsg = pick(QUIPS.none);
-    }
-    $('msgTop').textContent = `${county.name}｜${topMsg}`;
-    $('msgBottom').textContent = bottomMsg;
+    $('windOut').textContent = `${v.avgWind} 級`;
+    $('gustOut').textContent = `${v.gust} 級`;
+    $('rainOut').textContent = `${v.rainAmount} 毫米`;
+    $('windHint').textContent = scaleHint(v.avgWind);
+    $('gustHint').textContent = scaleHint(v.gust);
+    $('wind').setAttribute('aria-valuetext', `${v.avgWind} 級，門檻 ${WIND_LAW} 級`);
+    $('gust').setAttribute('aria-valuetext', `${v.gust} 級，門檻 ${GUST_LAW} 級`);
+    $('rain-amount').setAttribute('aria-valuetext', `${v.rainAmount} 毫米，門檻 ${v.rainThreshold} 毫米`);
+    placeTick($('wind'), 'windTick', WIND_LAW);
+    placeTick($('gust'), 'gustTick', GUST_LAW);
+    placeTick($('rain-amount'), 'rainTick', v.rainThreshold);
 
+    document.querySelectorAll('[data-preset]').forEach((b) => {
+      const q = PRESETS[b.dataset.preset];
+      b.setAttribute('aria-pressed', String(q.wind === v.avgWind && q.gust === v.gust && q.rain === v.rainAmount && q.risk === v.disasterRisk));
+    });
+
+    const rainNote = r.rainMeetsLaw ? '達標'
+      : v.rainAmount >= v.rainThreshold ? '雨量夠了，還要「已有災情或可能致災」'
+      : `還差 ${v.rainThreshold - v.rainAmount} 毫米`;
     const items = [
-      { label: `平均風力達 7 級以上（目前：${input.avgWind} 級）`, met: r.windMeetsLaw },
-      { label: `陣風達 10 級以上（目前：${input.gust} 級）`, met: r.gustMeetsLaw },
-      { label: `累積雨量達門檻且有致災之虞（${input.rainAmount}mm / 門檻 ${input.rainThreshold}mm）`, met: r.rainMeetsLaw },
+      ['平均風力 7 級以上', `目前 ${v.avgWind} 級`, r.windMeetsLaw, r.windMeetsLaw ? '達標' : `還差 ${WIND_LAW - v.avgWind} 級`],
+      ['陣風 10 級以上', `目前 ${v.gust} 級`, r.gustMeetsLaw, r.gustMeetsLaw ? '達標' : `還差 ${GUST_LAW - v.gust} 級`],
+      [`雨量 ${v.rainThreshold} 毫米以上，且有致災之虞`, `目前 ${v.rainAmount} 毫米`, r.rainMeetsLaw, rainNote],
     ];
-    $('checklist').innerHTML = items.map((it) => `
-      <div class="check-item">
-        <span class="dot ${it.met ? 'yes' : 'no'}">${it.met ? '✓' : '–'}</span>
-        <span>${it.label}</span>
-      </div>`).join('');
+    $('checklist').innerHTML = items.map(([title, now, ok, note]) => `
+      <div class="check-item${ok ? ' met' : ''}">
+        <span class="mark" aria-hidden="true">${ok ? '✓' : ''}</span>
+        <span class="what"><b>${title}</b>${now}</span>
+        <span class="note">${note}</span>
+      </div>`).join('') + '<p class="hint">三項符合任何一項，縣市就可以停班停課。</p>';
 
-    $('histLine').textContent = wish
-      ? `冷靜一下：依你輸入的風雨條件，模型實際估算是 ${r.pct}%（${county.name}近10年颱風假機率 ${county.pct}%）。`
-      : `參考：${county.name}近10年颱風假機率為 ${county.pct}%（全國平均約 ${AVG_PCT.toFixed(1)}%），本次估算已將此歷史傾向納入計算。`;
+    const start = r.met ? '已達門檻，起算 65' : `未達門檻，起算 ${r.base.toFixed(0)}`;
+    const bonus = r.bonus ? `，風雨加成 ${r.bonus.toFixed(0)}` : '';
+    $('formula').textContent = `${start}${bonus}，再乘上${county.name}的歷史係數 ${r.exposure.toFixed(2)}，得到 ${r.pct}%（上限 98%）。這是自訂的粗估公式，不是官方預測。`;
 
-    let isWeekend = false;
-    if (dateInput) {
-      const day = new Date(dateInput + 'T00:00:00').getDay();
-      isWeekend = day === 0 || day === 6;
+    // 換了區間才換一句話，拉滑桿時不會一直跳
+    const tier = wishing ? `wish${wishCount}` : r.pct >= 85 ? 'high' : r.pct >= 60 ? 'mid' : r.met ? 'low' : 'none';
+    if (tier !== lastTier) {
+      $('msgBottom').textContent = wishing ? wishLine(wishCount, chiefOf(county)) : pick(QUIPS[tier]);
+      if (tier === 'high' && lastTier) emojiRain(['🏖️', '🛌', '🍿', '🎮']);
+      lastTier = tier;
     }
-    $('holidayNote').classList.toggle('show', isWeekend);
-    $('result').classList.add('show');
-    if (wish || pct >= 85) emojiRain(wish ? ['🙏', '🏖️', '🎉', '🛌'] : ['🏖️', '🛌', '🍿', '🎮']);
 
+    $('heroDate').textContent = dateLabel();
+    const day = $('date').value ? new Date($('date').value + 'T00:00:00Z').getUTCDay() : 1;
+    $('holidayNote').hidden = !(day === 0 || day === 6);
 
-    if (window.matchMedia('(max-width: 959px)').matches) {
-      $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    renderMap();
+    window.StormScene.set({ wind: v.avgWind, gust: v.gust, rain: v.rainAmount });
+  }
+
+  function onInput(e) {
+    wishing = false;
+    // 陣風不會比平均風力小，拉過頭時一起移動
+    const wind = $('wind'), gust = $('gust');
+    if (e.target === wind && +gust.value < +wind.value) gust.value = wind.value;
+    if (e.target === gust && +wind.value > +gust.value) wind.value = gust.value;
+    render();
+  }
+
+  function applyPreset(name) {
+    const q = PRESETS[name];
+    $('wind').value = q.wind;
+    $('gust').value = q.gust;
+    $('rain-amount').value = q.rain;
+    $('disasterRisk').checked = q.risk;
+    wishing = false;
+    render();
+  }
+
+  function wish() {
+    wishing = true;
+    wishCount += 1;
+    store.set('typhoon-wish-count', String(wishCount));
+    render();
+    toast($('msgBottom').textContent);
+    emojiRain(['🙏', '🏖️', '🎉', '🛌']);
+  }
+
+  // 從分享連結帶入條件；數值超出範圍時滑桿會自己夾住
+  function loadFromUrl() {
+    const q = new URLSearchParams(location.search);
+    if (byCode[q.get('c')]) currentCode = q.get('c');
+    [['w', 'wind'], ['g', 'gust'], ['r', 'rain-amount']].forEach(([k, id]) => {
+      if (/^\d{1,3}$/.test(q.get(k) || '')) $(id).value = q.get(k);
+    });
+    if (+$('gust').value < +$('wind').value) $('gust').value = $('wind').value;
+    if (q.get('t') === '200') document.querySelector('input[name="terrain"][value="200"]').checked = true;
+    if (q.get('d') === '1') $('disasterRisk').checked = true;
+  }
+
+  // ---------- 縣市比較 ----------
+  const RANKED = COUNTIES.slice().sort((a, b) => b.pct - a.pct);
+
+  function buildMap() {
+    COUNTIES.forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tile';
+      b.id = `tile-${c.code}`;
+      b.style.gridRow = c.row;
+      b.style.gridColumn = c.col;
+      b.style.setProperty('--p', ((c.pct - 38) / 52).toFixed(2));
+      b.classList.toggle('deep', c.pct >= 80);
+      b.innerHTML = `<span>${c.name}</span><b class="num">${Math.round(c.pct)}%</b>`;
+      b.addEventListener('click', () => setCounty(c.code));
+      $('tileMap').appendChild(b);
+    });
+  }
+
+  function renderMap() {
+    const c = byCode[currentCode];
+    COUNTIES.forEach((x) => $(`tile-${x.code}`).setAttribute('aria-pressed', String(x.code === currentCode)));
+    const rank = RANKED.findIndex((x) => x.pct === c.pct) + 1;
+    const tied = COUNTIES.filter((x) => x.pct === c.pct).length > 1;
+    const diff = c.pct - AVG_PCT;
+    $('mapName').textContent = c.name;
+    $('mapPct').textContent = `${c.pct}%`;
+    $('mapNote').textContent = `22 縣市中${tied ? '並列' : ''}第 ${rank}，比平均 ${AVG_PCT.toFixed(1)}% ${diff >= 0 ? '高' : '低'} ${Math.abs(diff).toFixed(1)} 個百分點。`;
+  }
+
+  // ---------- 分享結果圖 ----------
+  // 圖上一定要有「不是停班停課公告」，避免被當成放假消息轉傳
+  async function makeCard() {
+    if (document.fonts && document.fonts.load) {
+      await Promise.all(['500', '700', '900'].map((w) => document.fonts.load(`${w} 40px "Noto Sans TC"`, '颱風假機率試算公告'))).catch(() => {});
+    }
+    const v = readInput();
+    const S = 1080;
+    const cv = document.createElement('canvas');
+    cv.width = S; cv.height = S;
+    const g = cv.getContext('2d');
+    const font = (w, px) => { g.font = `${w} ${px}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; };
+    const sky = g.createLinearGradient(0, 0, 0, S);
+    sky.addColorStop(0, wishing ? '#ffd9a8' : '#a9d8ff');
+    sky.addColorStop(1, wishing ? '#fff6ea' : '#eef8ff');
+    g.fillStyle = sky; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#ffffff';
+    [[860, 150, 1.2], [140, 300, 0.8]].forEach(([x, y, k]) => {
+      [[-90, 20, 52], [0, -10, 82], [90, 18, 58]].forEach(([dx, dy, rad]) => { g.beginPath(); g.arc(x + dx * k, y + dy * k, rad * k, 0, 7); g.fill(); });
+      g.fillRect(x - 90 * k, y + 14 * k, 180 * k, 58 * k);
+    });
+    g.fillStyle = '#0f1e33';
+    font(700, 50); g.fillText(`${byCode[currentCode].name}　${fullDate($('date').value)}`, 80, 140);
+    font(900, 74); g.fillText(wishing ? `我覺得${chiefOf(byCode[currentCode])}想放` : '颱風假機率試算', 80, 240);
+    font(900, 380); g.fillText(wishing ? '100%' : `${current.pct}%`, 60, 610);
+    font(700, 46); g.fillText(wishing ? `純許願。實際試算是 ${current.pct}%` : verdictOf(current), 80, 710);
+    font(500, 38); g.fillStyle = '#3d4f68';
+    g.fillText(`平均風 ${v.avgWind} 級・陣風 ${v.gust} 級・雨量 ${v.rainAmount} 毫米`, 80, 776);
+    g.fillStyle = '#0f1e33'; g.fillRect(0, 870, S, 210);
+    g.fillStyle = '#ffffff';
+    font(900, 50); g.fillText('這不是停班停課公告', 80, 954);
+    font(500, 34); g.fillText('以人事行政總處及縣市政府公告為準', 80, 1012);
+    font(700, 34); g.textAlign = 'right'; g.fillText('typhoon.sectools.tw', S - 60, 1012);
+    return new Promise((res) => cv.toBlob(res, 'image/png'));
+  }
+
+  async function shareCard() {
+    const btn = $('cardBtn');
+    btn.disabled = true;
+    try {
+      const file = new File([await makeCard()], 'typhoon-day.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], text: `${shareText()} ${shareUrl()}` });
+      } else {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(file);
+        a.download = file.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        toast('圖片已下載');
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') toast('圖片產生失敗，請再試一次');
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -312,17 +498,22 @@
 
   // ---------- 初始化 ----------
   function init() {
+    loadFromUrl();
     fillCountySelect($('county'));
-    $('county').addEventListener('change', (e) => setCounty(e.target.value));
-    updateCountyBadge();
+    buildMap();
     $('date').value = twDate(1);
-    // 首頁日期：頁面上的文字由每日排程寫入（給搜尋引擎看），這裡再依訪客當下時間校正
-    const [, m, d] = twDate(1).split('-').map(Number);
-    const dow = '日一二三四五六'[new Date(twDate(1) + 'T00:00:00Z').getUTCDay()];
-    $('heroDate').textContent = `${m}/${d}（${dow}）`;
+    $('seasonNote').hidden = inSeason(Number(twDate(1).slice(5, 7)));
+
+    $('county').addEventListener('change', (e) => { wishing = false; setCounty(e.target.value); });
+    $('date').addEventListener('change', render);
+    $('calcForm').addEventListener('submit', (e) => e.preventDefault());
+    ['wind', 'gust', 'rain-amount'].forEach((id) => $(id).addEventListener('input', onInput));
+    $('disasterRisk').addEventListener('change', onInput);
+    document.querySelectorAll('input[name="terrain"]').forEach((el) => el.addEventListener('change', onInput));
+    document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
     $('locateBtn').addEventListener('click', locateMe);
-    $('calcForm').addEventListener('submit', calculate);
-    $('wishBtn').addEventListener('click', () => calculate(null, true));
+    $('wishBtn').addEventListener('click', wish);
+    $('cardBtn').addEventListener('click', shareCard);
     $('themeBtn').addEventListener('click', () => {
       applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
     });
@@ -331,8 +522,8 @@
       btn.addEventListener('click', () => share(btn.dataset.share));
     });
     $('year').textContent = String(new Date().getFullYear());
+    render();
   }
-
 
   init();
 })();

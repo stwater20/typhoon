@@ -1,9 +1,13 @@
-# 每天台灣時間 00:05 把網站上的「明天」日期更新成新的一天（颱風季才帶日期，見 scripts/update_date.py）
+# 每天凌晨把網站上的「明天」日期更新成新的一天（颱風季才帶日期，見 scripts/update_date.py）
 name: Daily date update
 
 on:
   schedule:
-    - cron: '5 16 * * *' # UTC 16:05 = 台灣時間 00:05
+    # 台灣時間 00:07、01:37、03:07、05:07。GitHub 排程常延遲好幾個小時，多排幾次，已更新過就不會重複 commit
+    - cron: '7 16 * * *'
+    - cron: '37 17 * * *'
+    - cron: '7 19 * * *'
+    - cron: '7 21 * * *'
   workflow_dispatch:
 
 permissions:
@@ -32,7 +36,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore: update date for $(TZ=Asia/Taipei date -d tomorrow +%-m/%-d)"
+          git commit -am "chore: update page date ($(TZ=Asia/Taipei date +%F))"
           git push
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
