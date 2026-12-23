@@ -198,7 +198,7 @@
     12: ['32.7–36.9', '破壞力極大'], 13: ['37–41.4', '破壞力極大'], 14: ['41.5–46.1', '破壞力極大'],
     15: ['46.2–50.9', '破壞力極大'], 16: ['51 以上', '破壞力極大'],
   };
-  const scaleHint = (n) => `每秒 ${SCALE[n][0]} 公尺，${SCALE[n][1]}`;
+  const speed = (n) => `每秒 ${SCALE[n][0]} 公尺`;
 
   const PRESETS = {
     edge: { wind: 5, gust: 8, rain: 80, risk: false },
@@ -280,18 +280,40 @@
   }
   const inSeason = (month) => month >= 5 && month <= 11;
 
+  // 數字用滾動的方式變化；使用者設定減少動態效果時直接換
+  let shown = null, tween = 0;
+  function setPercent(to) {
+    cancelAnimationFrame(tween);
+    const from = shown;
+    if (from === null || from === to || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      shown = to;
+      $('percent').textContent = `${to}%`;
+      return;
+    }
+    const t0 = performance.now();
+    (function step(t) {
+      const p = Math.min(1, Math.max(0, (t - t0) / 320));
+      shown = Math.round(from + (to - from) * (1 - (1 - p) ** 3));
+      $('percent').textContent = `${shown}%`;
+      if (p < 1) tween = requestAnimationFrame(step);
+    })(t0);
+  }
+
   // 門檻刻度要對齊滑桿圓鈕的中心，圓鈕寬 28px
-  function placeTick(input, tick, value) {
-    const p = (value - input.min) / (input.max - input.min);
-    $(tick).style.left = `calc(${p * 100}% + ${14 - 28 * p}px)`;
-    input.style.setProperty('--fill', `calc(${((input.value - input.min) / (input.max - input.min)) * 100}%)`);
+  function placeTick(input, name, value, label) {
+    const at = (v) => { const p = (v - input.min) / (input.max - input.min); return `calc(${p * 100}% + ${14 - 28 * p}px)`; };
+    const box = $(`${name}Box`);
+    box.style.setProperty('--at', at(value));
+    box.style.setProperty('--now', at(input.value));
+    box.classList.toggle('met', Number(input.value) >= value);
+    $(`${name}Tick`).textContent = label;
   }
 
   function verdictOf(r) {
     if (!r.met) return r.near === 'one' ? '離門檻只差一點' : '還沒到法規門檻';
     if (r.pct >= 85) return '已達門檻，機會很大';
     if (r.pct >= 60) return '已達門檻，等縣市長決定';
-    return '已達門檻，但這裡過去較少放';
+    return '已達門檻，但這裡較少放';
   }
 
   function render() {
@@ -301,23 +323,30 @@
     if (v.avgWind === WIND_LAW - 1 || v.gust === GUST_LAW - 1) r.near = 'one';
     current = r;
 
-    $('percent').textContent = wishing ? '100%' : `${r.pct}%`;
-    $('percentCaption').textContent = wishing ? '許願模式，不是估算' : '估算機率';
-    $('verdict').textContent = wishing ? `${chiefOf(county)}說放就放（真的估算是 ${r.pct}%）` : verdictOf(r);
-    document.querySelector('.hero').classList.toggle('wishing', wishing);
+    setPercent(wishing ? 100 : r.pct);
+    $('percentCaption').textContent = wishing ? `許願模式，真的估算是 ${r.pct}%` : '估算機率，非官方公告';
+    $('verdict').textContent = wishing ? `${chiefOf(county)}說放就放` : verdictOf(r);
+    const hero = document.querySelector('.hero');
+    hero.classList.toggle('wishing', wishing);
+    hero.classList.toggle('met', r.met);
+    $('why').classList.toggle('met', r.met);
     $('wishChief').textContent = chiefOf(county);
 
-    $('windOut').textContent = `${v.avgWind} 級`;
-    $('gustOut').textContent = `${v.gust} 級`;
-    $('rainOut').textContent = `${v.rainAmount} 毫米`;
-    $('windHint').textContent = scaleHint(v.avgWind);
-    $('gustHint').textContent = scaleHint(v.gust);
-    $('wind').setAttribute('aria-valuetext', `${v.avgWind} 級，門檻 ${WIND_LAW} 級`);
-    $('gust').setAttribute('aria-valuetext', `${v.gust} 級，門檻 ${GUST_LAW} 級`);
+    $('windOut').innerHTML = `${v.avgWind}<small>級</small>`;
+    $('gustOut').innerHTML = `${v.gust}<small>級</small>`;
+    $('rainOut').innerHTML = `${v.rainAmount}<small>毫米</small>`;
+    $('windHint').textContent = SCALE[v.avgWind][1];
+    $('gustHint').textContent = SCALE[v.gust][1];
+    $('rainHint').textContent = v.rainAmount >= v.rainThreshold && !v.disasterRisk ? '還要有致災之虞才算達標' : '';
+    $('wind').setAttribute('aria-valuetext', `${v.avgWind} 級，${speed(v.avgWind)}，門檻 ${WIND_LAW} 級`);
+    $('gust').setAttribute('aria-valuetext', `${v.gust} 級，${speed(v.gust)}，門檻 ${GUST_LAW} 級`);
     $('rain-amount').setAttribute('aria-valuetext', `${v.rainAmount} 毫米，門檻 ${v.rainThreshold} 毫米`);
-    placeTick($('wind'), 'windTick', WIND_LAW);
-    placeTick($('gust'), 'gustTick', GUST_LAW);
-    placeTick($('rain-amount'), 'rainTick', v.rainThreshold);
+    $('windOut').title = speed(v.avgWind);
+    $('gustOut').title = speed(v.gust);
+    placeTick($('wind'), 'wind', WIND_LAW, `門檻 ${WIND_LAW} 級`);
+    placeTick($('gust'), 'gust', GUST_LAW, `門檻 ${GUST_LAW} 級`);
+    placeTick($('rain-amount'), 'rain', v.rainThreshold, `門檻 ${v.rainThreshold} 毫米`);
+    $('rainBox').classList.toggle('met', r.rainMeetsLaw);
 
     document.querySelectorAll('[data-preset]').forEach((b) => {
       const q = PRESETS[b.dataset.preset];
@@ -328,20 +357,21 @@
       : v.rainAmount >= v.rainThreshold ? '雨量夠了，還要「已有災情或可能致災」'
       : `還差 ${v.rainThreshold - v.rainAmount} 毫米`;
     const items = [
-      ['平均風力 7 級以上', `目前 ${v.avgWind} 級`, r.windMeetsLaw, r.windMeetsLaw ? '達標' : `還差 ${WIND_LAW - v.avgWind} 級`],
-      ['陣風 10 級以上', `目前 ${v.gust} 級`, r.gustMeetsLaw, r.gustMeetsLaw ? '達標' : `還差 ${GUST_LAW - v.gust} 級`],
-      [`雨量 ${v.rainThreshold} 毫米以上，且有致災之虞`, `目前 ${v.rainAmount} 毫米`, r.rainMeetsLaw, rainNote],
+      ['平均風力', '7 級以上', v.avgWind / WIND_LAW, r.windMeetsLaw, r.windMeetsLaw ? '達標' : `還差 ${WIND_LAW - v.avgWind} 級`],
+      ['最大陣風', '10 級以上', v.gust / GUST_LAW, r.gustMeetsLaw, r.gustMeetsLaw ? '達標' : `還差 ${GUST_LAW - v.gust} 級`],
+      ['累積雨量', `${v.rainThreshold} 毫米以上，且有致災之虞`, v.rainAmount / v.rainThreshold, r.rainMeetsLaw, rainNote],
     ];
-    $('checklist').innerHTML = items.map(([title, now, ok, note]) => `
-      <div class="check-item${ok ? ' met' : ''}">
-        <span class="mark" aria-hidden="true">${ok ? '✓' : ''}</span>
-        <span class="what"><b>${title}</b>${now}</span>
-        <span class="note">${note}</span>
+    $('checklist').innerHTML = items.map(([title, rule, ratio, ok, note]) => `
+      <div class="law${ok ? ' met' : ''}">
+        <div class="law-top"><b>${title}</b><span>${rule}</span><em>${note}</em></div>
+        <div class="law-bar"><i style="width:${Math.min(100, ratio * 100).toFixed(0)}%"></i></div>
       </div>`).join('') + '<p class="hint">三項符合任何一項，縣市就可以停班停課。</p>';
 
-    const start = r.met ? '已達門檻，起算 65' : `未達門檻，起算 ${r.base.toFixed(0)}`;
-    const bonus = r.bonus ? `，風雨加成 ${r.bonus.toFixed(0)}` : '';
-    $('formula').textContent = `${start}${bonus}，再乘上${county.name}的歷史係數 ${r.exposure.toFixed(2)}，得到 ${r.pct}%（上限 98%）。這是自訂的粗估公式，不是官方預測。`;
+    const term = (n, cap) => `<span class="term"><b class="num">${n}</b><small>${cap}</small></span>`;
+    $('whyPct').textContent = ` ${r.pct}%`;
+    $('equation').innerHTML = `${r.bonus ? '<i>(</i>' : ''}${term(r.base.toFixed(0), r.met ? '已達門檻' : '未達門檻')}`
+      + (r.bonus ? `<i>+</i>${term(r.bonus.toFixed(0), '風雨加成')}<i>)</i>` : '')
+      + `<i>×</i>${term(r.exposure.toFixed(2), `${county.name}歷史係數`)}<i>=</i>${term(`${r.pct}%`, '估算機率')}`;
 
     // 換了區間才換一句話，拉滑桿時不會一直跳
     const tier = wishing ? `wish${wishCount}` : r.pct >= 85 ? 'high' : r.pct >= 60 ? 'mid' : r.met ? 'low' : 'none';
@@ -352,6 +382,7 @@
     }
 
     $('heroDate').textContent = dateLabel();
+    $('dateFace').textContent = fullDate($('date').value);
     const day = $('date').value ? new Date($('date').value + 'T00:00:00Z').getUTCDay() : 1;
     $('holidayNote').hidden = !(day === 0 || day === 6);
 
@@ -410,17 +441,24 @@
       b.id = `tile-${c.code}`;
       b.style.gridRow = c.row;
       b.style.gridColumn = c.col;
-      b.style.setProperty('--p', ((c.pct - 38) / 52).toFixed(2));
-      b.classList.toggle('deep', c.pct >= 80);
-      b.innerHTML = `<span>${c.name}</span><b class="num">${Math.round(c.pct)}%</b>`;
+      b.style.setProperty('--p', ((c.pct - 40) / 48).toFixed(2));
+      b.classList.toggle('deep', c.pct >= 70);
+      b.setAttribute('aria-label', `${c.name} ${c.pct}%`);
+      b.innerHTML = `<span>${c.name.slice(0, /^(新竹|嘉義)/.test(c.name) ? 3 : 2)}</span><b class="num">${Math.round(c.pct)}</b>`;
       b.addEventListener('click', () => setCounty(c.code));
       $('tileMap').appendChild(b);
     });
+    // 分布條：每個縣市一個點，看得出所選縣市落在哪裡
+    const at = (pct) => `${((pct - 35) / 55) * 100}%`;
+    const values = [...new Set(COUNTIES.map((c) => c.pct))];
+    $('strip').innerHTML = `<span class="avg" style="left:${at(AVG_PCT)}">平均</span>`
+      + values.map((v) => `<i data-pct="${v}" style="left:${at(v)}"></i>`).join('');
   }
 
   function renderMap() {
     const c = byCode[currentCode];
     COUNTIES.forEach((x) => $(`tile-${x.code}`).setAttribute('aria-pressed', String(x.code === currentCode)));
+    $('strip').querySelectorAll('i').forEach((i) => i.classList.toggle('on', Number(i.dataset.pct) === c.pct));
     const rank = RANKED.findIndex((x) => x.pct === c.pct) + 1;
     const tied = COUNTIES.filter((x) => x.pct === c.pct).length > 1;
     const diff = c.pct - AVG_PCT;
@@ -433,35 +471,44 @@
   // 圖上一定要有「不是停班停課公告」，避免被當成放假消息轉傳
   async function makeCard() {
     if (document.fonts && document.fonts.load) {
-      await Promise.all(['500', '700', '900'].map((w) => document.fonts.load(`${w} 40px "Noto Sans TC"`, '颱風假機率試算公告'))).catch(() => {});
+      await Promise.all([...['500', '700', '900'].map((w) => document.fonts.load(`${w} 40px "Noto Sans TC"`, '颱風假機率試算公告')),
+        document.fonts.load('800 40px "Bricolage Grotesque"', '0123456789%')]).catch(() => {});
     }
     const v = readInput();
-    const S = 1080;
+    const W = 1080, H = 1350;
     const cv = document.createElement('canvas');
-    cv.width = S; cv.height = S;
+    cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
     const font = (w, px) => { g.font = `${w} ${px}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; };
-    const sky = g.createLinearGradient(0, 0, 0, S);
-    sky.addColorStop(0, wishing ? '#ffd9a8' : '#a9d8ff');
-    sky.addColorStop(1, wishing ? '#fff6ea' : '#eef8ff');
-    g.fillStyle = sky; g.fillRect(0, 0, S, S);
-    g.fillStyle = '#ffffff';
-    [[860, 150, 1.2], [140, 300, 0.8]].forEach(([x, y, k]) => {
-      [[-90, 20, 52], [0, -10, 82], [90, 18, 58]].forEach(([dx, dy, rad]) => { g.beginPath(); g.arc(x + dx * k, y + dy * k, rad * k, 0, 7); g.fill(); });
-      g.fillRect(x - 90 * k, y + 14 * k, 180 * k, 58 * k);
+    const css = getComputedStyle(document.querySelector('.hero'));
+    const ink = css.getPropertyValue('--text').trim();
+    // 背景直接用首頁當下的天空和街景
+    const [top, low] = ['--sky-now-top', '--sky-now-low'].map((k) => {
+      const probe = document.createElement('i');
+      probe.style.color = `var(${k})`;
+      document.querySelector('.hero').appendChild(probe);
+      const c = getComputedStyle(probe).color;
+      probe.remove();
+      return c;
     });
-    g.fillStyle = '#0f1e33';
-    font(700, 50); g.fillText(`${byCode[currentCode].name}　${fullDate($('date').value)}`, 80, 140);
-    font(900, 74); g.fillText(wishing ? `我覺得${chiefOf(byCode[currentCode])}想放` : '颱風假機率試算', 80, 240);
-    font(900, 380); g.fillText(wishing ? '100%' : `${current.pct}%`, 60, 610);
-    font(700, 46); g.fillText(wishing ? `純許願。實際試算是 ${current.pct}%` : verdictOf(current), 80, 710);
-    font(500, 38); g.fillStyle = '#3d4f68';
-    g.fillText(`平均風 ${v.avgWind} 級・陣風 ${v.gust} 級・雨量 ${v.rainAmount} 毫米`, 80, 776);
-    g.fillStyle = '#0f1e33'; g.fillRect(0, 870, S, 210);
+    const sky = g.createLinearGradient(0, 0, 0, H - 190);
+    sky.addColorStop(0, top); sky.addColorStop(1, low);
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    g.drawImage(await window.StormScene.toImage(W, H - 190), 0, 0, W, H - 190);
+
+    g.fillStyle = ink;
+    font(700, 46); g.fillText(`${byCode[currentCode].name}　${fullDate($('date').value)}`, 76, 124);
+    font(900, 64); g.fillText(wishing ? `我覺得${chiefOf(byCode[currentCode])}想放` : '颱風假機率試算', 76, 212);
+    g.font = '800 340px "Bricolage Grotesque","Noto Sans TC",sans-serif';
+    g.fillText(wishing ? '100%' : `${current.pct}%`, 58, 500);
+    font(700, 44); g.fillText(wishing ? `純許願，實際試算是 ${current.pct}%` : verdictOf(current), 76, 586);
+    font(500, 36); g.fillText(`平均風 ${v.avgWind} 級　陣風 ${v.gust} 級　雨量 ${v.rainAmount} 毫米`, 76, 646);
+
+    g.fillStyle = '#0f2a3f'; g.fillRect(0, H - 190, W, 190);
     g.fillStyle = '#ffffff';
-    font(900, 50); g.fillText('這不是停班停課公告', 80, 954);
-    font(500, 34); g.fillText('以人事行政總處及縣市政府公告為準', 80, 1012);
-    font(700, 34); g.textAlign = 'right'; g.fillText('typhoon.sectools.tw', S - 60, 1012);
+    font(900, 46); g.fillText('這不是停班停課公告', 76, H - 108);
+    font(500, 32); g.fillText('以人事行政總處及縣市政府公告為準', 76, H - 54);
+    font(700, 32); g.textAlign = 'right'; g.fillText('typhoon.sectools.tw', W - 60, H - 54);
     return new Promise((res) => cv.toBlob(res, 'image/png'));
   }
 
@@ -490,9 +537,8 @@
   // ---------- 主題 ----------
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    $('themeBtn').textContent = theme === 'light' ? '☀️ 淺色' : '🌙 深色';
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'light' ? '#e6f4ff' : '#0b1220');
+    if (meta) meta.setAttribute('content', theme === 'light' ? '#a5d8f7' : '#10233b');
     store.set('typhoon-theme', theme);
   }
 
@@ -502,7 +548,6 @@
     fillCountySelect($('county'));
     buildMap();
     $('date').value = twDate(1);
-    $('seasonNote').hidden = inSeason(Number(twDate(1).slice(5, 7)));
 
     $('county').addEventListener('change', (e) => { wishing = false; setCounty(e.target.value); });
     $('date').addEventListener('change', render);

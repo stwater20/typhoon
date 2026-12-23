@@ -1,5 +1,6 @@
 /* 首頁風雨場景：椰子樹、曬衣繩、機車、雨和積水，依目前設定的風雨即時變化。
- * 只是示意動畫，不是氣象資料。對外介面：window.StormScene.set({ wind, gust, rain }) */
+ * 只是示意動畫，不是氣象資料。
+ * 對外介面：window.StormScene.set({ wind, gust, rain })、.toImage(寬, 高)（分享結果圖用） */
 (function () {
   'use strict';
 
@@ -12,17 +13,17 @@
   const now = { wind: 6, gust: 9, rain: 0 }; // 往 target 平滑靠近，拉滑桿時才不會跳動
 
   // ---------- 椰子樹 ----------
-  const PALMS = [{ x: 330, h: 176, w: 11 }, { x: 420, h: 124, w: 9 }, { x: 512, h: 152, w: 10 }];
-  const FRONDS = [-172, -146, -112, -78, -40, -8, 18];
+  const PALMS = [{ x: 262, h: 158, w: 9 }, { x: 372, h: 112, w: 7 }, { x: 636, h: 138, w: 8 }];
+  const FRONDS = [-190, -166, -138, -108, -80, -50, -22, 6];
   const palms = PALMS.map((p) => {
     const g = document.createElementNS(NS, 'g');
     const trunk = document.createElementNS(NS, 'path');
     trunk.setAttribute('class', 'sc-trunk');
     trunk.setAttribute('stroke-width', p.w);
     g.appendChild(trunk);
-    const fronds = FRONDS.map(() => {
+    const fronds = FRONDS.map((_, i) => {
       const f = document.createElementNS(NS, 'path');
-      f.setAttribute('class', 'sc-frond');
+      f.setAttribute('class', i % 2 ? 'sc-frond' : 'sc-frond sc-frond-hi');
       g.appendChild(f);
       return f;
     });
@@ -31,7 +32,7 @@
   });
 
   function drawPalm(p, lean, flutter) {
-    const baseY = 448;
+    const baseY = 456;
     const tipX = p.x + Math.sin(lean) * p.h;
     const tipY = baseY - Math.cos(lean) * p.h;
     p.trunk.setAttribute('d', `M${p.x} ${baseY}Q${p.x} ${baseY - p.h * 0.6} ${tipX} ${tipY}`);
@@ -40,7 +41,7 @@
       // 風越大，葉子越往下風處（右邊）集中
       const deg = FRONDS[i] * (1 - blow * 0.82) + blow * 6 + flutter * (i % 2 ? 1 : -1);
       const a = (deg * Math.PI) / 180;
-      const len = p.h * 0.36;
+      const len = p.h * 0.4;
       const ex = tipX + Math.cos(a) * len;
       const ey = tipY + Math.sin(a) * len + len * 0.42 * (1 - blow * 0.75);
       const cx = tipX + Math.cos(a) * len * 0.62;
@@ -60,7 +61,7 @@
     W = r.width; H = r.height;
     canvas.width = W * dpr; canvas.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drops = Array.from({ length: Math.round(W / 3.2) }, () => ({ x: Math.random(), y: Math.random(), s: 0.7 + Math.random() * 0.6 }));
+    drops = Array.from({ length: Math.round(W / 2.4) }, () => ({ x: Math.random(), y: Math.random(), s: 0.55 + Math.random() * 0.75 }));
   }
   function drawRain(dt) {
     ctx.clearRect(0, 0, W, H);
@@ -69,24 +70,40 @@
     if (!n) return;
     const slant = clamp((now.wind - 3) / 9, 0, 1) * 1.5;
     ctx.strokeStyle = getComputedStyle(canvas).color;
-    ctx.lineWidth = 1.4;
     ctx.lineCap = 'round';
-    ctx.beginPath();
+    // 遠的雨細而淡，近的雨粗而長
+    const layers = [[1, 0.45, []], [1.7, 0.9, []]];
     for (let i = 0; i < n; i++) {
       const d = drops[i];
       d.y += dt * d.s * 1.5;
       d.x += (dt * d.s * 1.5 * slant * H) / W;
       if (d.y > 1.05) { d.y = -0.05; d.x = Math.random() * 1.3 - 0.3; }
       if (d.x > 1.05) d.x -= 1.15;
-      const x = d.x * W, y = d.y * H, len = 13 * d.s;
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + slant * len, y + len);
+      layers[d.s > 0.95 ? 1 : 0][2].push(d);
     }
-    ctx.stroke();
+    layers.forEach(([width, alpha, list]) => {
+      ctx.lineWidth = width;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      list.forEach((d) => {
+        const x = d.x * W, y = d.y * H, len = 17 * d.s;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + slant * len, y + len);
+      });
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
   }
 
+  // ---------- 積水的波浪 ----------
+  const wave = `M-420 0${'q20 -7 40 0t40 0'.repeat(26)}V300H-420z`;
+  $('scWaveA').setAttribute('d', wave);
+  $('scWaveB').setAttribute('d', wave);
+
   // ---------- 每一格 ----------
-  const clouds = Array.from($('scClouds').children).map((el, i) => ({ el, x: 0, base: [60, 520, 900][i] }));
+  const hero = document.querySelector('.hero');
+  let stormSet = '';
+  const clouds = Array.from($('scClouds').children).map((el, i) => ({ el, x: 0, base: [120, 560, 930][i] }));
   const clothes = Array.from($('scClothes').children).map((g) => g.firstElementChild);
 
   function draw(t, dt) {
@@ -103,9 +120,9 @@
       const deg = -(w * 66 + puff * 26 + Math.sin(t * (2 + w * 9) + i) * (2 + w * 9));
       el.setAttribute('transform', `rotate(${clamp(deg, -100, 6)})`);
     });
-    // 陣風 12 級以上，路邊的機車就倒了
+    // 陣風 12 級以上，路邊的機車就倒了（側面看就是整台變扁）
     const fall = clamp((now.gust - 11) / 1, 0, 1);
-    $('scScooter').setAttribute('transform', `rotate(${fall * 84} 34 -4)`);
+    $('scScooter').setAttribute('transform', `translate(${fall * 8} 0) rotate(${fall * -5}) scale(1 ${1 - fall * 0.62})`);
 
     const storm = clamp(Math.max(w, now.rain / 500), 0, 1);
     clouds.forEach((c, i) => {
@@ -116,8 +133,11 @@
     $('scSun').style.opacity = String(clamp(1 - storm * 1.5, 0, 1));
     // 雨量超過 200mm 開始積水
     const flood = clamp((now.rain - 200) / 600, 0, 1);
-    $('scWater').setAttribute('transform', `translate(0 ${500 - flood * 74 + Math.sin(t * 1.6) * 1.5})`);
-    document.querySelector('.hero').style.setProperty('--storm', storm.toFixed(3));
+    const level = 510 - flood * 76;
+    $('scWaveA').setAttribute('transform', `translate(${-((t * 26) % 80)} ${level + 6})`);
+    $('scWaveB').setAttribute('transform', `translate(${-((t * 14) % 80) - 30} ${level})`);
+    const s = storm.toFixed(2);
+    if (s !== stormSet) { stormSet = s; hero.style.setProperty('--storm', s); }
     drawRain(dt);
   }
 
@@ -136,7 +156,35 @@
     raf = requestAnimationFrame(frame);
   }
 
-  window.StormScene = { set(v) { Object.assign(target, v); start(); } };
+  // 把目前的場景存成圖片：樣式寫在外部 CSS，複製時要把算好的顏色寫回每個圖形
+  const PAINT = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'opacity', 'stop-color', 'stop-opacity'];
+  function toImage(w, h) {
+    Object.assign(now, target);
+    draw(last / 1000, 0);
+    const src = $('scene');
+    const copy = src.cloneNode(true);
+    const from = src.querySelectorAll('*');
+    copy.querySelectorAll('*').forEach((el, i) => {
+      const cs = getComputedStyle(from[i]);
+      PAINT.forEach((k) => el.setAttribute(k, cs.getPropertyValue(k).replace(/url\(.*(#\w+)"?\)/, 'url($1)')));
+      el.removeAttribute('class');
+      el.removeAttribute('style');
+    });
+    copy.removeAttribute('class');
+    copy.setAttribute('xmlns', NS);
+    copy.setAttribute('width', w);
+    copy.setAttribute('height', h);
+    copy.setAttribute('viewBox', `0 ${500 - (700 * h) / w} 700 ${(700 * h) / w}`);
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
+    return new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); res(img); };
+      img.onerror = rej;
+      img.src = url;
+    });
+  }
+
+  window.StormScene = { set(v) { Object.assign(target, v); start(); }, toImage };
 
   window.addEventListener('resize', () => { resize(); start(); });
   document.addEventListener('visibilitychange', start);
