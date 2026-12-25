@@ -104,6 +104,7 @@
     if (!byCode[code] || code === currentCode) return;
     currentCode = code;
     store.set('typhoon-county-code', code);
+    if (useForecast) applyForecast();
     $('county').value = code;
     render();
   }
@@ -192,6 +193,7 @@
 
   // 風力級數說明：[風速 m/s, 體感]，依中央氣象署蒲福風級表改寫
   const SCALE = {
+    1: ['0.3–1.5', '幾乎沒有風'], 2: ['1.6–3.3', '臉上感覺得到風'],
     3: ['3.4–5.4', '樹葉一直晃'], 4: ['5.5–7.9', '紙屑會被吹起來'], 5: ['8–10.7', '小樹開始搖'],
     6: ['10.8–13.8', '撐傘很吃力'], 7: ['13.9–17.1', '整棵樹在搖，逆風難走'], 8: ['17.2–20.7', '小樹枝會折斷'],
     9: ['20.8–24.4', '招牌、屋瓦可能受損'], 10: ['24.5–28.4', '樹可能被連根拔起'], 11: ['28.5–32.6', '陸上少見，災情嚴重'],
@@ -247,6 +249,69 @@
 
   // 首長稱謂：直轄市與市是市長，其餘是縣長
   const chiefOf = (county) => (county.name.endsWith('市') ? '市長' : '縣長');
+
+  // ---------- 氣象署預報 ----------
+  // 由 GitHub Actions 定時整理好的檔案（scripts/update_forecast.py），授權碼不會出現在網頁上
+  const FORECAST_URL = 'https://raw.githubusercontent.com/stwater20/typhoon/data/forecast.json';
+  const STALE_HOURS = 12;
+  let forecast = null;
+  let useForecast = true; // 使用者自己拉滑桿或套範例後就關掉，不蓋掉他的數字
+  let forecastFailed = false;
+
+  const hoursOld = () => (Date.now() - Date.parse(forecast.updated)) / 3600e3;
+  const forecastDay = () => forecast && hoursOld() < STALE_HOURS && forecast.counties[currentCode]
+    ? forecast.counties[currentCode][$('date').value] : null;
+
+  async function loadForecast() {
+    try {
+      const res = await fetch(FORECAST_URL, { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.json();
+      if (!data.counties || !Date.parse(data.updated)) throw new Error('格式不對');
+      forecast = data;
+      forecastFailed = false;
+    } catch (e) {
+      forecastFailed = !forecast;
+    }
+    if (useForecast) applyForecast();
+    render();
+  }
+
+  function applyForecast() {
+    const day = forecastDay();
+    if (!day) return;
+    $('wind').value = day.wind;
+    $('gust').value = day.gust;
+    $('rain-amount').value = day.rain;
+    $('disasterRisk').checked = false;
+  }
+
+  function ago() {
+    const h = hoursOld();
+    return h < 1 ? `${Math.max(1, Math.round(h * 60))} 分鐘前` : `${Math.round(h)} 小時前`;
+  }
+
+  function renderForecast() {
+    const day = forecastDay();
+    const btn = $('forecastBtn');
+    const note = $('forecastNote');
+    btn.disabled = !day;
+    btn.setAttribute('aria-pressed', String(!!day && useForecast));
+    note.classList.toggle('alert', !!day && day.typhoon === 'land');
+    if (!day) {
+      note.textContent = forecastFailed ? '暫時讀不到氣象署預報，請自己拉滑桿。'
+        : !forecast ? '正在讀取氣象署預報…'
+        : hoursOld() >= STALE_HOURS ? '氣象署預報太久沒更新，先不採用，請自己拉滑桿。'
+        : '氣象署只有未來 7 天的預報，這天請自己拉滑桿。';
+      return;
+    }
+    const parts = [`${byCode[currentCode].name}預報風力 ${day.wind} 級${day.atLeast ? '以上' : ''}`];
+    if (day.typhoon === 'land') parts[0] = `陸上颱風警報，${byCode[currentCode].name}以平均風 ${day.wind} 級、陣風 ${day.gust} 級試算`;
+    if (day.typhoon === 'sea') parts.push('海上颱風警報中');
+    if (day.notes) parts.push(`${day.notes.join('、')}特報`);
+    if (!day.typhoon) parts.push('沒有颱風警報');
+    note.textContent = `${parts.join('，')}。中央氣象署，${ago()}更新。`;
+  }
 
   // ---------- 讀取輸入、更新畫面 ----------
   let wishing = false; // 「我覺得市長想放」：畫面顯示 100%，但標明是許願
@@ -350,7 +415,7 @@
 
     document.querySelectorAll('[data-preset]').forEach((b) => {
       const q = PRESETS[b.dataset.preset];
-      b.setAttribute('aria-pressed', String(q.wind === v.avgWind && q.gust === v.gust && q.rain === v.rainAmount && q.risk === v.disasterRisk));
+      b.setAttribute('aria-pressed', String(!useForecast && q.wind === v.avgWind && q.gust === v.gust && q.rain === v.rainAmount && q.risk === v.disasterRisk));
     });
 
     const rainNote = r.rainMeetsLaw ? '達標'
@@ -386,12 +451,14 @@
     const day = $('date').value ? new Date($('date').value + 'T00:00:00Z').getUTCDay() : 1;
     $('holidayNote').hidden = !(day === 0 || day === 6);
 
+    renderForecast();
     renderMap();
     window.StormScene.set({ wind: v.avgWind, gust: v.gust, rain: v.rainAmount });
   }
 
   function onInput(e) {
     wishing = false;
+    if (e.target.type === 'range') useForecast = false;
     // 陣風不會比平均風力小，拉過頭時一起移動
     const wind = $('wind'), gust = $('gust');
     if (e.target === wind && +gust.value < +wind.value) gust.value = wind.value;
@@ -400,6 +467,7 @@
   }
 
   function applyPreset(name) {
+    useForecast = false;
     const q = PRESETS[name];
     $('wind').value = q.wind;
     $('gust').value = q.gust;
@@ -421,6 +489,7 @@
   // 從分享連結帶入條件；數值超出範圍時滑桿會自己夾住
   function loadFromUrl() {
     const q = new URLSearchParams(location.search);
+    if (q.has('w') || q.has('g') || q.has('r')) useForecast = false;
     if (byCode[q.get('c')]) currentCode = q.get('c');
     [['w', 'wind'], ['g', 'gust'], ['r', 'rain-amount']].forEach(([k, id]) => {
       if (/^\d{1,3}$/.test(q.get(k) || '')) $(id).value = q.get(k);
@@ -550,7 +619,8 @@
     $('date').value = twDate(1);
 
     $('county').addEventListener('change', (e) => { wishing = false; setCounty(e.target.value); });
-    $('date').addEventListener('change', render);
+    $('date').addEventListener('change', () => { if (useForecast) applyForecast(); render(); });
+    $('forecastBtn').addEventListener('click', () => { useForecast = true; wishing = false; applyForecast(); render(); });
     $('calcForm').addEventListener('submit', (e) => e.preventDefault());
     ['wind', 'gust', 'rain-amount'].forEach((id) => $(id).addEventListener('input', onInput));
     $('disasterRisk').addEventListener('change', onInput);
@@ -568,6 +638,11 @@
     });
     $('year').textContent = String(new Date().getFullYear());
     render();
+    loadForecast();
+    // 分頁放著很久再回來時更新一次；颱風夜很多人會一直開著
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && (!forecast || hoursOld() > 0.5)) loadForecast();
+    });
   }
 
   init();

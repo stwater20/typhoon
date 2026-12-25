@@ -1,0 +1,43 @@
+# 定時抓氣象署預報，寫到 data 分支的 forecast.json，網頁直接讀那個檔案。
+# 放在獨立分支是為了不要一直產生 main 的 commit 和 Pages 部署。
+name: Update CWA forecast
+
+on:
+  schedule:
+    - cron: '7,27,47 * * * *' # GitHub 排程會延遲或跳過，多排幾次比較不會太舊
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cwa-forecast
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch forecast
+        run: |
+          if [ -z "$CWA_API_KEY" ]; then
+            echo "::error::還沒設定 Actions secret：CWA_API_KEY"
+            exit 1
+          fi
+          python3 scripts/update_forecast.py "$RUNNER_TEMP/out/forecast.json"
+      - name: Publish to data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/out"
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add forecast.json
+          git commit -qm "data: CWA forecast $(TZ=Asia/Taipei date '+%F %R')"
+          # data 分支只有這個自動產生的檔案，每次整個換掉，不留歷史
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
